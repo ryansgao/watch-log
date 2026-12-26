@@ -1,0 +1,15 @@
+name: Something is wrong, or could be better
+description: Pull requests are not accepted; a clear issue is the way in.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The command you ran and what it printed. Take out links and titles you do not want to be public.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Version, Python and system
+      placeholder: "0.1.0, Python 3.13, macOS 15"

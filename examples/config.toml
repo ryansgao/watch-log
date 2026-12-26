@@ -1,0 +1,24 @@
+# ~/.config/watch-log/config.toml. Every key is optional; these are the defaults, except gist_command.
+
+# Where the records live. Plain JSON and text files, plus an index that can be rebuilt from them.
+store = "~/.local/share/watch-log"
+
+# Where the embedding model is kept (about 240 MB, fetched once).
+models = "~/.cache/watch-log/models"
+model = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+# Text per chunk in tokens; keep it below what the model reads (128 for this one). Another value rebuilds the index.
+chunk_tokens = 110
+
+# Weight of matching words against matching meaning.
+word_weight = 0.5
+
+# A command that gets a prompt on stdin (title, creator, description, up to 16,000 characters of the transcript) and prints
+# 2-3 lines about the video. This example sends them to Anthropic. It starts in an empty folder: give a script its full path.
+# Leave it out for no gists. Give it no tools: it reads the words of strangers.
+gist_command = ["claude", "-p", "--model", "haiku", "--tools", ""]
+
+# Seconds between two requests to one platform.
+[pace]
+youtube = 20
+instagram = 15

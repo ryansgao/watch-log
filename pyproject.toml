@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "watch-log"
+description = "Find a video you watched from a fragment of what it said, in any language. Local, no server, no API key."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["fastembed>=0.7", "numpy", "yt-dlp"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+speech = ["faster-whisper>=1.1"]
+pages = ["trafilatura>=2"]
+
+[project.scripts]
+watch-log = "watch_log.cli:main"
+
+[tool.setuptools]
+packages = ["watch_log"]
+
+[tool.setuptools.dynamic]
+version = { attr = "watch_log.__version__" }
