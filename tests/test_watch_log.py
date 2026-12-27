@@ -189,6 +189,26 @@ class Searching(Log):
         self.assertEqual(self.found("薄荷", k=1), ["douyin:2"])
         self.assertEqual(self.found("水里长根", k=1), ["douyin:2"])
 
+    def test_the_closest_in_meaning_beats_stray_words(self):
+        class Meaning(WordEmbedder):
+            """The question and the Chinese video mean nearly the same; every other text is far from both."""
+            def embed(self, texts):
+                near = [0.8 if re.search("[一-鿿]", t) else 1.0 if t == q else 0.3 for t in texts]
+                return np.array([[n, (1 - n * n) ** 0.5] for n in near], dtype="float32").reshape(-1, 2)
+
+        q = "cutting back herbs on a balcony, how far down does the stem go"
+        self.put("youtube:5", "A long talk", "\n".join(f"[{i:02d}:00] far more on this, down to detail {i}" for i in range(50)))
+        self.patch(store, "Embedder", Meaning)
+        self.assertEqual(self.found(q, k=1), ["douyin:2"])
+
+    def test_words(self):
+        def words(q):
+            return {r["id"]: r["words"] for r in store.search(q)}
+        self.assertEqual(words("zeppelin")["x:3"], 0)
+        self.assertGreater(words("wool")["x:3"], words("wool zeppelin")["x:3"])       # a word found nowhere is missed
+        self.put("youtube:6", "Wool", "\n".join(f"[{i:02d}:00] sentence {i} is about other things entirely" for i in range(50)))
+        self.assertGreater(words("wool")["x:3"], words("wool")["youtube:6"])          # one hit in a long video weighs less
+
     def test_tiers(self):
         self.assertNotIn("douyin:2", self.found("薄荷", tiers=["kept"]))
 

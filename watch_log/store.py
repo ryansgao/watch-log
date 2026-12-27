@@ -19,7 +19,9 @@ THE INDEX (no language model at search time)
     for a trigram, are found by a scan.
   * meaning: a local multilingual embedding model (fastembed, ONNX on the CPU), vectors as float32 blobs, compared one by
     one in numpy. Tens of thousands of chunks take milliseconds; an approximate index would gain nothing at this size.
-  * ranking: per video, its best chunk by meaning and its word hits weighted by rarity, fused by reciprocal rank.
+  * ranking: per video, the cosine of its best chunk by meaning + word_weight x its word score (_word_scores). Adding
+    the scores keeps how clearly a video wins; joining two rankings does not, and a long English talk with stray word
+    hits then beats a Chinese video that is far closer in meaning.
 """
 import hashlib
 import json
@@ -30,11 +32,12 @@ import re
 import sqlite3
 import sys
 import time
+from collections import Counter
 
 from . import config
 
 TIERS = ("seen", "kept", "inspiration", "key")
-RRF_K = 60
+BM25_K1, BM25_B = 1.2, 0.75     # the usual values; the length of a video is its number of chunks
 #: Below this meaning score a result is marked weak. Measured on a store of 37 videos: right answers to 39 remembered
 #: fragments scored 0.29-0.73 (4 below 0.38, all across languages), queries about nothing in the store 0.03-0.37. The
 #: ranges overlap, so nothing is hidden; the mark only says "may not be in here".
@@ -446,6 +449,26 @@ def _term_hits(db, term):
     return {r[0] for r in rows}
 
 
+def _word_scores(db, terms, owner):
+    """-> ({item: score}, {item: {cid: weight of the words in it}}). BM25 over whole videos, where a long one needs more
+    hits, divided by the weight of all the words asked, also of those found nowhere: every word once in a video of
+    average length is 1, and no video gets more than BM25_K1 + 1."""
+    lengths = Counter(owner.values())
+    mean = sum(lengths.values()) / len(lengths)
+    score, by_chunk, whole = Counter(), {}, 0.0
+    for t in terms:
+        hits = _term_hits(db, t)
+        n_hit = Counter(owner[c] for c in hits)
+        idf = math.log(1 + len(lengths) / max(1, len(n_hit)))
+        whole += idf
+        for it, n in n_hit.items():
+            score[it] += idf * n * (BM25_K1 + 1) / (n + BM25_K1 * (1 - BM25_B + BM25_B * lengths[it] / mean))
+        for c in hits:
+            chunk = by_chunk.setdefault(owner[c], Counter())
+            chunk[c] += idf
+    return {it: s / whole for it, s in score.items()}, by_chunk
+
+
 def search(q, k=5, emb=None, db=None, root=None, word_weight=None, tiers=None, pid=None):
     """-> list of result dicts, best first. No language model involved. `pid`: the process that asks, when it is not this
     one. Raises Refused when the access rule says no."""
@@ -468,37 +491,15 @@ def search(q, k=5, emb=None, db=None, root=None, word_weight=None, tiers=None, p
     qv = emb.embed([q])[0]
     sims = M @ qv
     by_cid = {r[0]: r for r in rows}
-    idx_of = {c: i for i, c in enumerate(cids)}
 
     best_vec = {}
     for i, it in enumerate(owner):
         if it not in best_vec or sims[i] > sims[best_vec[it]]:
             best_vec[it] = i
-    n_items = len(best_vec)
-
-    word_score, word_cids = {}, {}
-    for t in query_terms(q):
-        hits = _term_hits(db, t)
-        if not hits:
-            continue
-        items_hit = {}
-        for c in hits:
-            items_hit.setdefault(owner[idx_of[c]], []).append(c)
-        idf = math.log(1 + n_items / len(items_hit))
-        for it, cs in items_hit.items():
-            word_score[it] = word_score.get(it, 0) + idf * (1 + math.log(len(cs)))
-            for c in cs:
-                word_cids.setdefault(it, {}).setdefault(c, 0)
-                word_cids[it][c] += idf
+    word_score, word_cids = _word_scores(db, query_terms(q), dict(zip(cids, owner)))
 
     recs = {iid: json.loads(r) for iid, r in db.execute("SELECT id, rec FROM items")}
-    vec_rank = sorted(best_vec, key=lambda it: -sims[best_vec[it]])
-    word_rank = sorted(word_score, key=lambda it: -word_score[it])
-    fused = {}
-    for r, it in enumerate(vec_rank):
-        fused[it] = 1 / (RRF_K + r + 1)
-    for r, it in enumerate(word_rank):
-        fused[it] = fused.get(it, 0) + word_weight / (RRF_K + r + 1)
+    fused = {it: float(sims[i]) + word_weight * word_score.get(it, 0) for it, i in best_vec.items()}
     order = [it for it in sorted(fused, key=lambda it: -fused[it])
              if not tiers or recs.get(it, {}).get("tier") in tiers][:k]
 

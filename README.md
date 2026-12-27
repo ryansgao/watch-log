@@ -4,7 +4,7 @@ Built for my own use, provided as-is; issues welcome, pull requests not accepted
 
 [![Project Status: WIP – Initial development is in progress, but there has not yet been a stable, usable release suitable for the public.](https://www.repostatus.org/badges/latest/wip.svg)](https://www.repostatus.org/#wip)
 
-Find a video you watched from a fragment of what it said, in any language. Version 0.1.0.
+Find a video you watched from a fragment of what it said, in any language.
 
 ```
 $ watch-log find "closing a hole in a sock with wool"
@@ -107,27 +107,28 @@ who may read the files from reading them.
 
 ## How well it finds things
 
-Measured on 37 real videos in two languages, with fragments written the way one remembers a video. 12 fragments were
-written blind, for videos drawn at random, and run once:
+Measured with 0.2.0 on a log of 216 real videos in several languages, 83 with a transcript and the rest with a title only.
+A language model saw transcript passages of 47 of them, not the search, and wrote 82 fragments the way one remembers a
+video. Two were left out because their idea was an example in its instructions; the other 80 were run once:
 
-| Videos in the log | Right video first | In the first three |
+| The memory is | Right video first | In the first three |
 |---|---|---|
-| 37 | 7 of 12 | 10 of 12 |
-| 3,277 (the 37, 240 longer texts on the same topics, 3,000 short texts) | 6 of 12 | 9 of 12 |
+| in the video's language | 38 of 40 | 40 of 40 |
+| in another language | 29 of 40 | 34 of 40 |
 
-- 12 queries are few. Read this as "usually in the first three", not as a percentage.
-- The weak spot is memory in one language of a video in another. Both misses at 37 videos were of that kind. A gist
-  helps most there. On the ten made-up videos in `examples/sample.py`, 9 English queries for the Chinese and German ones
-  put the right video first 3 times without gists and 8 times with them; 21 queries in the video's own language did so
-  every time. Those 30 queries were written by someone who knew the videos, so they show the difference, not a rate.
+- A person's own memories are likely vaguer than these. Read this as "usually in the first three", not as a percentage.
+- The weak spot is memory in one language of a video in another. A gist helps most there. On the ten made-up videos in
+  `examples/sample.py`, 9 English queries for the Chinese and German ones put the right video first 3 times without gists
+  and 8 times with them (measured with 0.1.0, by someone who knew the videos: it shows the difference, not a rate).
+- With 0.1.0, going from 37 videos to 3,277 records cost one of 12 fragments its place in the first three.
 - `weak match` marks a low score in meaning. Off-topic queries nearly always get it; some right answers do too.
 - The query is compared with every chunk, so the time grows with the log: about 0.25 s for 14,000 chunks.
 
 ## How it works
 
 Transcripts are cut into chunks that fit what the embedding model reads (128 tokens; it silently ignores the rest).
-Each chunk goes into an SQLite FTS5 trigram index and gets a vector from a small multilingual model. A search ranks the
-videos twice, by rare words and by the meaning of their best chunk, and joins the two rankings by reciprocal rank.
+Each chunk goes into an SQLite FTS5 trigram index and gets a vector from a small multilingual model. A search gives
+each video the similarity of its best chunk in meaning, plus a share for the rare words it contains (BM25).
 Edit a record by hand and the next search picks it up. [`watch_log/store.py`](watch_log/store.py) is the whole of it.
 
 ## Tests

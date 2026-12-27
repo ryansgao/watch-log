@@ -19,7 +19,7 @@ class Config:
     models: object = os.path.join("~", ".cache", "watch-log", "models")     # where the embedding model is kept
     model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     chunk_tokens: int = 110             # text per chunk; the title is added on top (this model reads 128 tokens)
-    word_weight: float = 0.5            # weight of the word list against the meaning list when the two are fused
+    word_weight: float = 0.4            # what every asked word once adds to the meaning score, which is 0 to 1
     gist_command: list = field(default_factory=list)    # reads a prompt on stdin, prints 2-3 lines; [] = no gists
     pace: dict = field(default_factory=dict)            # seconds between two requests to one platform, by name
 
